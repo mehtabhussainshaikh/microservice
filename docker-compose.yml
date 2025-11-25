@@ -1,0 +1,235 @@
+version: "3.8"
+
+services:
+  # ==========================
+  # API GATEWAY
+  # ==========================
+  api-gateway:
+    build:
+      context: .
+      dockerfile: ./apps/api-gateway-service/Dockerfile
+    container_name: api-gateway
+    ports:
+      - "3000:3000"
+    depends_on:
+      - user-service
+      - auth-service
+      - post-service
+      - comment-service
+      - like-service
+    environment:
+      - PORT=3000
+      - USER_SERVICE_URL=http://user-service:4000
+      - AUTH_SERVICE_URL=http://auth-service:5000
+      - POST_SERVICE_URL=http://post-service:6000
+      - COMMENT_SERVICE_URL=http://comment-service:7000
+      - LIKE_SERVICE_URL=http://like-service:8000
+    networks:
+      - app-network
+
+  # ==========================
+  # AUTH SERVICE
+  # ==========================
+  auth-service:
+    build:
+      context: .
+      dockerfile: ./apps/auth-service/Dockerfile
+    container_name: auth-service
+    ports:
+      - "5000:5000"
+    depends_on:
+      - postgres
+      - kafka
+      - redis
+    environment:
+      - PORT=5000
+      - DATABASE_URL=postgres://postgres:password@postgres:5432/authdb
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_HOST=redis
+    networks:
+      - app-network
+
+  # ==========================
+  # USER SERVICE
+  # ==========================
+  user-service:
+    build:
+      context: .
+      dockerfile: ./apps/user-service/Dockerfile
+    container_name: user-service
+    ports:
+      - "4000:4000"
+    depends_on:
+      - postgres
+      - kafka
+      - redis
+    environment:
+      - PORT=4000
+      - DATABASE_URL=postgres://postgres:password@postgres:5432/userdb
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_HOST=redis
+    networks:
+      - app-network
+
+  # ==========================
+  # POST SERVICE (MongoDB)
+  # ==========================
+  post-service:
+    build:
+      context: .
+      dockerfile: ./apps/post-service/Dockerfile
+    container_name: post-service
+    ports:
+      - "6000:6000"
+    depends_on:
+      - mongodb
+      - kafka
+    environment:
+      - PORT=6000
+      - MONGODB_URI=mongodb://mongodb:27017/postdb
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_HOST=redis
+    networks:
+      - app-network
+
+  # ==========================
+  # COMMENT SERVICE
+  # ==========================
+  comment-service:
+    build:
+      context: .
+      dockerfile: ./apps/comment-service/Dockerfile
+    container_name: comment-service
+    ports:
+      - "7000:7000"
+    depends_on:
+      - mongodb
+      - kafka
+    environment:
+      - PORT=7000
+      - MONGODB_URI=mongodb://mongodb:27017/commentdb
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_HOST=redis
+    networks:
+      - app-network
+
+  # ==========================
+  # LIKE SERVICE
+  # ==========================
+  like-service:
+    build:
+      context: .
+      dockerfile: ./apps/like-service/Dockerfile
+    container_name: like-service
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - kafka
+    environment:
+      - PORT=8000
+      - DATABASE_URL=postgres://postgres:password@postgres:5432/likedb
+      - KAFKA_BROKER=kafka:9092
+      - REDIS_HOST=redis
+    networks:
+      - app-network
+
+  # ==========================
+  # POSTGRES
+  # ==========================
+  postgres:
+    image: postgres:13
+    container_name: postgres
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    restart: always
+
+  # ==========================
+  # MONGODB
+  # ==========================
+  mongodb:
+    image: mongo:4.4
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - app-network
+    restart: always
+
+  # ==========================
+  # REDIS
+  # ==========================
+  redis:
+    image: redis:6
+    container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - app-network
+    restart: always
+
+  # ==========================
+  # ZOOKEEPER
+  # ==========================
+  zookeeper:
+    image: confluentinc/cp-zookeeper:latest
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-log-data:/var/lib/zookeeper/log
+    networks:
+      - app-network
+    restart: always
+
+  # ==========================
+  # KAFKA
+  # ==========================
+  kafka:
+    image: confluentinc/cp-kafka:latest
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - app-network
+    restart: always
+
+# ==========================
+# VOLUMES
+# ==========================
+volumes:
+  postgres-data:
+  mongo-data:
+  redis-data:
+  kafka-data:
+  zookeeper-data:
+  zookeeper-log-data:
+
+# ==========================
+# NETWORK
+# ==========================
+networks:
+  app-network:
